@@ -11,6 +11,15 @@ def reject_constant(value):
     raise ValueError(f'nonstandard JSON number: {value}')
 
 
+def reject_duplicate_members(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f'duplicate JSON object member: {key!r}')
+        obj[key] = value
+    return obj
+
+
 def validate_stream(source, *, max_errors=None):
     """Scan an iterable of text lines, retaining only the requested diagnostics."""
     if max_errors is not None and (type(max_errors) is not int or max_errors < 0):
@@ -20,7 +29,10 @@ def validate_stream(source, *, max_errors=None):
         if not line.strip():continue
         records+=1
         try:
-            row=json.loads(line, parse_constant=reject_constant)
+            row = json.loads(
+                line, parse_constant=reject_constant,
+                object_pairs_hook=reject_duplicate_members,
+            )
             if not isinstance(row,dict):raise ValueError('record must be an object')
             identity=row.get('id')
             if not isinstance(identity,str) or not identity.strip():raise ValueError('id must be a nonempty string')

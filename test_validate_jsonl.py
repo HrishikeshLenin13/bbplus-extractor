@@ -53,3 +53,19 @@ class JsonlPreflight(unittest.TestCase):
         self.assertEqual(bad_encoding.returncode, 1)
         self.assertFalse(json.loads(bad_encoding.stdout)["ok"])
         self.assertEqual(bad_encoding.stderr, b"")
+
+    def test_rejects_duplicate_object_members_without_stopping_the_scan(self):
+        from validate_jsonl import validate_stream
+
+        report = validate_stream([
+            '{"id":"original","id":"replacement"}',
+            '{"id":"nested","choices":[{"text":"first","te\\u0078t":"second"}]}',
+            '{"id":"replacement","choices":[{"text":"first"},{"text":"second"}]}',
+        ], max_errors=1)
+
+        self.assertEqual(report, {
+            "ok": False,
+            "records": 3,
+            "error_count": 2,
+            "errors": [{"line": 1, "message": "duplicate JSON object member: 'id'"}],
+        })
