@@ -7,6 +7,10 @@ def validate_jsonl(path, *, max_errors=None):
     with Path(path).open(encoding='utf-8-sig') as source:
         return validate_stream(source, max_errors=max_errors)
 
+def reject_constant(value):
+    raise ValueError(f'nonstandard JSON number: {value}')
+
+
 def validate_stream(source, *, max_errors=None):
     """Scan an iterable of text lines, retaining only the requested diagnostics."""
     if max_errors is not None and (type(max_errors) is not int or max_errors < 0):
@@ -16,7 +20,7 @@ def validate_stream(source, *, max_errors=None):
         if not line.strip():continue
         records+=1
         try:
-            row=json.loads(line)
+            row=json.loads(line, parse_constant=reject_constant)
             if not isinstance(row,dict):raise ValueError('record must be an object')
             identity=row.get('id')
             if not isinstance(identity,str) or not identity.strip():raise ValueError('id must be a nonempty string')
