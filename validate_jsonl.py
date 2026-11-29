@@ -28,9 +28,11 @@ def validate_stream(source, *, max_errors=None):
             seen.add(identity)
             choices=row.get('choices',[])
             if not isinstance(choices,list):raise ValueError('choices must be a list')
+            if any(not isinstance(choice,dict) for choice in choices):raise ValueError('each choice must be an object')
             answers=row.get('correct_option_indexes')
             if answers is not None:
-                if not isinstance(answers,list) or any(type(index) is not int or index<0 or index>=len(choices) for index in answers):raise ValueError('answer indexes must reference known choices')
+                if not isinstance(answers,list):raise ValueError('answer indexes must be a list')
+                if any(type(index) is not int or index<0 or index>=len(choices) for index in answers):raise ValueError('answer indexes must reference known choices')
                 if len(set(answers))!=len(answers):raise ValueError('answer indexes must be unique')
         except (ValueError,TypeError) as error:
             error_count+=1

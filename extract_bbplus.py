@@ -40,23 +40,29 @@ CONTAINER_SELECTORS = [
     "div.wpProQuiz_question",
 ]
 SKIP_TAGS = "script,style,noscript,iframe,button,input,textarea,select"
-UI_MARKERS = ".wpProQuiz_response,.wpProQuiz_correct,.wpProQuiz_incorrect,.wpProQuiz_answerCorrect,.wpProQuiz_questionListItem > input"
+UI_MARKERS = ".wpProQuiz_response,.wpProQuiz_correct,.wpProQuiz_incorrect,.wpProQuiz_answerCorrect,.wpProQuiz_questionListItem > input,.ld-quiz-question-item__status,.ld-quiz-question-item__status *"
 DOWNLOAD_TIMEOUT = 25
 LOG = logging.getLogger("bbplus")
 
 
 def normalize(url: str, base: str = ROOT) -> str | None:
-    if not isinstance(url,str) or not isinstance(base,str):return None
+    if not isinstance(url, str) or not isinstance(base, str):
+        return None
+    if not url.strip():
+        return None
     try:
         absolute = urljoin(base, url.strip())
         p = urlsplit(absolute)
         if p.scheme not in ("https", "http") or (p.hostname or "").lower() not in HOSTS:
             return None
-        if p.username is not None or p.password is not None or p.port not in (None,80,443):
+        if p.username is not None or p.password is not None or p.port not in (None, 80, 443):
             return None
-        if not p.path.startswith(("/courses/", "/bluebook-plus-", "/wp-content/uploads/")):
+        path = unquote(p.path or "/")
+        while "//" in path:
+            path = path.replace("//", "/")
+        if not path.startswith(("/courses/", "/bluebook-plus-", "/wp-content/uploads/")):
             return None
-        return urlunsplit(("https", p.hostname.lower(), p.path or "/", "", ""))
+        return urlunsplit(("https", (p.hostname or "").lower(), path, "", ""))
     except ValueError:
         return None
 
@@ -65,6 +71,19 @@ def clean_text(node: Tag | None) -> str:
     if node is None:
         return ""
     copy = BeautifulSoup(str(node), "html.parser")
+    for tag in copy.select(SKIP_TAGS + "," + UI_MARKERS):
+        tag.decompose()
+    return " ".join(copy.stripped_strings)
+
+
+def stem_text(node: Tag | None) -> str:
+    """Question stem text with embedded passages removed."""
+    if node is None:
+        return ""
+    copy = BeautifulSoup(str(node), "html.parser")
+    passage = copy.select_one(".lsqb-passage-content")
+    if passage:
+        passage.decompose()
     for tag in copy.select(SKIP_TAGS + "," + UI_MARKERS):
         tag.decompose()
     return " ".join(copy.stripped_strings)
@@ -103,7 +122,7 @@ def choice_info(node: Tag, ix: int) -> dict[str, Any]:
 def collect_media(block: Tag, base: str) -> list[str]:
     assets = []
     for image in block.select("img"):
-        for attr in ("src", "data-src"):
+        for attr in ("src", "data-src", "data-lazy-src"):
             raw = image.get(attr)
             if raw:
                 url = normalize(str(raw), base)
@@ -138,7 +157,8 @@ def extract_quiz(html: str, url: str) -> list[dict[str, Any]]:
         # Only record correct answers where the DOM explicitly marks them.
         correct = [c["index"] for c in choices if c["correct_if_explicitly_marked"] is True]
         q_list = box.select_one(".wpProQuiz_questionList")
-        content = clean_text(text_node)
+        passage_node = text_node.select_one(".lsqb-passage-content") if text_node else None
+        content = stem_text(text_node)
         if not content and not choices:
             continue
         found.append({
@@ -150,6 +170,8 @@ def extract_quiz(html: str, url: str) -> list[dict[str, Any]]:
             "question_type": q_list.get("data-type") if q_list else None,
             "question_text": content,
             "question_html": clean_html(text_node),
+            "passage_html": clean_html(passage_node) if passage_node else "",
+            "passage_text": clean_text(passage_node) if passage_node else "",
             "choices": choices,
             "correct_option_indexes": correct if correct else None,
             "explanations": explanations,
@@ -164,7 +186,10 @@ def discovered_links(html: str, url: str) -> tuple[set[str], set[str]]:
     quizzes: set[str] = set()
     courses: set[str] = set()
     for tag in soup.select("a[href]"):
-        link = normalize(str(tag.get("href")), url)
+        raw_href = tag.get("href")
+        if not isinstance(raw_href, str) or raw_href.strip().lower().startswith("javascript:"):
+            continue
+        link = normalize(raw_href, url)
         if not link:
             continue
         p = urlsplit(link).path
