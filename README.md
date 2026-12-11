@@ -58,3 +58,8 @@ from standard input.
 python validate_jsonl.py questions.jsonl --format text --max-errors 20
 cat questions.jsonl | python validate_jsonl.py - --max-errors 20
 ```
+
+For an export that should contain data, add `--min-records 1`. Blank lines
+are ignored. Falling below the minimum fails validation even when all rows are
+well formed, and JSON reports the shortfall in `minimum_records_error` alongside
+any row diagnostics.

@@ -67,6 +67,8 @@ def format_text(report):
     remaining = report.get('error_count', len(errors)) - len(errors)
     if remaining:
         lines.append(f"{remaining} additional record errors omitted")
+    if 'minimum_records_error' in report:
+        lines.append(report['minimum_records_error'])
     return '\n'.join(lines)
 
 def main(argv=None):
@@ -75,9 +77,12 @@ def main(argv=None):
     parser.add_argument('--max-errors',type=int,help='cap stored record diagnostics; 0 counts only')
     parser.add_argument('--format', choices=('json', 'text'), default='json',
                         help='output format (default: json)')
+    parser.add_argument('--min-records', type=int, help='fail if fewer records are present')
     args=parser.parse_args(argv)
     if args.max_errors is not None and args.max_errors<0:
         parser.error('--max-errors must be nonnegative')
+    if args.min_records is not None and args.min_records < 0:
+        parser.error('--min-records must be nonnegative')
     try:
         if args.path=='-':
             sys.stdin.reconfigure(encoding='utf-8-sig', errors='strict')
@@ -86,6 +91,12 @@ def main(argv=None):
             report=validate_jsonl(args.path,max_errors=args.max_errors)
     except (OSError,UnicodeError) as error:
         report={'ok':False,'records':0,'errors':[{'message':str(error)}]}
+    else:
+        if args.min_records is not None and report['records'] < args.min_records:
+            report['ok'] = False
+            report['minimum_records_error'] = (
+                f"Expected at least {args.min_records} records but scanned {report['records']}"
+            )
     print(format_text(report) if args.format == 'text' else json.dumps(report))
     return 0 if report['ok'] else 1
 
