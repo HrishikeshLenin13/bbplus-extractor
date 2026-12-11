@@ -46,10 +46,11 @@ def validate_stream(source, *, max_errors=None):
                 if not isinstance(answers,list):raise ValueError('answer indexes must be a list')
                 if any(type(index) is not int or index<0 or index>=len(choices) for index in answers):raise ValueError('answer indexes must reference known choices')
                 if len(set(answers))!=len(answers):raise ValueError('answer indexes must be unique')
-        except (ValueError,TypeError) as error:
+        except (ValueError, TypeError, RecursionError) as error:
             error_count+=1
             if max_errors is None or len(errors)<max_errors:
-                errors.append({'line':number,'message':str(error)})
+                message = 'JSON nesting exceeds the decoder limit' if isinstance(error, RecursionError) else str(error)
+                errors.append({'line':number,'message':message})
     report={'ok':error_count==0,'records':records,'errors':errors}
     if max_errors is not None:
         report['error_count']=error_count

@@ -46,7 +46,8 @@ indexes without downloading or modifying data. The validator also rejects repeat
 member names inside a JSON object, including nested choices, instead of silently
 keeping the last value. For large files, add
 `--max-errors 20` to keep only the first 20 record diagnostics while still
-scanning every record and reporting the full `error_count`. Use `--max-errors 0`
+scanning every record and reporting the full `error_count`. Excessively nested
+records are reported by line without stopping the scan. Use `--max-errors 0`
 for a count-only report. Invalid input still exits with status 1.
 
 To validate UTF-8 JSONL from a pipe without writing an intermediate file, pass

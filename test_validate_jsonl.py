@@ -69,3 +69,18 @@ class JsonlPreflight(unittest.TestCase):
             "error_count": 2,
             "errors": [{"line": 1, "message": "duplicate JSON object member: 'id'"}],
         })
+
+
+    def test_deep_record_does_not_interrupt_the_scan(self):
+        from unittest.mock import patch
+        from validate_jsonl import validate_stream
+
+        with patch('validate_jsonl.json.loads', side_effect=[
+            {'id': 'ok'}, RecursionError('decoder limit'), {'id': 'ok'},
+        ]) as loads:
+            report = validate_stream(['{"id":"ok"}', 'nested record', '{"id":"ok"}'], max_errors=1)
+        self.assertEqual(loads.call_count, 3)
+        self.assertEqual(report, {
+            'ok': False, 'records': 3, 'error_count': 2,
+            'errors': [{'line': 2, 'message': 'JSON nesting exceeds the decoder limit'}],
+        })
