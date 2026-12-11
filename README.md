@@ -50,5 +50,11 @@ scanning every record and reporting the full `error_count`. Excessively nested
 records are reported by line without stopping the scan. Use `--max-errors 0`
 for a count-only report. Invalid input still exits with status 1.
 
-To validate UTF-8 JSONL from a pipe without writing an intermediate file, pass
-`-` as the path: `cat questions.jsonl | python validate_jsonl.py - --max-errors 20`.
+Use `--format text` for a terminal summary with line numbers and the count of
+omitted errors. JSON remains the default for scripts. The path `-` reads UTF-8
+from standard input.
+
+```sh
+python validate_jsonl.py questions.jsonl --format text --max-errors 20
+cat questions.jsonl | python validate_jsonl.py - --max-errors 20
+```

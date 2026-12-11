@@ -56,10 +56,25 @@ def validate_stream(source, *, max_errors=None):
         report['error_count']=error_count
     return report
 
+def format_text(report):
+    """Render a compact CLI report with the source line beside each diagnostic."""
+    status = 'Valid' if report['ok'] else 'Invalid'
+    lines = [f"{status}: {report['records']} records scanned"]
+    errors = report['errors']
+    for error in errors:
+        location = f"Line {error['line']}: " if 'line' in error else ''
+        lines.append(location + str(error['message']).replace('\r', '\\r').replace('\n', '\\n'))
+    remaining = report.get('error_count', len(errors)) - len(errors)
+    if remaining:
+        lines.append(f"{remaining} additional record errors omitted")
+    return '\n'.join(lines)
+
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('path',help='UTF-8 JSONL file, or - to read standard input')
     parser.add_argument('--max-errors',type=int,help='cap stored record diagnostics; 0 counts only')
+    parser.add_argument('--format', choices=('json', 'text'), default='json',
+                        help='output format (default: json)')
     args=parser.parse_args(argv)
     if args.max_errors is not None and args.max_errors<0:
         parser.error('--max-errors must be nonnegative')
@@ -71,6 +86,7 @@ def main(argv=None):
             report=validate_jsonl(args.path,max_errors=args.max_errors)
     except (OSError,UnicodeError) as error:
         report={'ok':False,'records':0,'errors':[{'message':str(error)}]}
-    print(json.dumps(report));return 0 if report['ok'] else 1
+    print(format_text(report) if args.format == 'text' else json.dumps(report))
+    return 0 if report['ok'] else 1
 
 if __name__=='__main__':raise SystemExit(main())
